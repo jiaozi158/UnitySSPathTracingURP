@@ -188,6 +188,7 @@ public class ScreenSpacePathTracingAccumulation : ScriptableRendererFeature
 
     // Used in Forward GBuffer render pass
     private readonly static FieldInfo gBufferFieldInfo = typeof(UniversalRenderer).GetField("m_GBufferPass", BindingFlags.NonPublic | BindingFlags.Instance);
+    private readonly static PropertyInfo accurateGbufferNormalsPropertyInfo = typeof(UniversalRenderer).GetProperty("accurateGbufferNormals", BindingFlags.NonPublic | BindingFlags.Instance);
 
     // [Resolve Later] The "_CameraNormalsTexture" still exists after disabling DepthNormals Prepass, which may cause issue during rendering.
     // So instead of checking the RTHandle, we need to check if DepthNormals Prepass is enqueued.
@@ -416,8 +417,25 @@ public class ScreenSpacePathTracingAccumulation : ScriptableRendererFeature
 
         var universalRenderer = renderingData.cameraData.renderer as UniversalRenderer;
         var renderingMode = (RenderingMode)renderingModeFieldInfo.GetValue(renderer);
-        if (renderingMode == RenderingMode.ForwardPlus) { m_PathTracingMaterial.EnableKeyword("_FP_REFL_PROBE_ATLAS"); }
-        else { m_PathTracingMaterial.DisableKeyword("_FP_REFL_PROBE_ATLAS"); }
+        bool useProbeAtlas = renderingMode == RenderingMode.ForwardPlus;
+#if UNITY_6000_1_OR_NEWER
+        useProbeAtlas |= renderingMode == RenderingMode.DeferredPlus;
+#endif
+        if (useProbeAtlas)
+        {
+            m_PathTracingMaterial.EnableKeyword("_FP_REFL_PROBE_ATLAS");
+#if UNITY_6000_0_OR_NEWER
+            // _CLUSTER_LIGHT_LOOP only exists from URP 17.x onwards (it replaced the deprecated _FORWARD_PLUS).
+            m_PathTracingMaterial.EnableKeyword("_CLUSTER_LIGHT_LOOP");
+#endif
+        }
+        else
+        {
+            m_PathTracingMaterial.DisableKeyword("_FP_REFL_PROBE_ATLAS");
+#if UNITY_6000_0_OR_NEWER
+            m_PathTracingMaterial.DisableKeyword("_CLUSTER_LIGHT_LOOP");
+#endif
+        }
 
         // Update accumulation mode each frame since we support runtime changing of these properties.
         m_AccumulationPass.m_Accumulation = (Accumulation)ssptVolume.denoiser.value;
@@ -492,20 +510,21 @@ public class ScreenSpacePathTracingAccumulation : ScriptableRendererFeature
             m_PathTracingMaterial.SetFloat(_BackDepthEnabled, 0.0f);
         }
 
+        // If GBuffer exists, URP is in Deferred path. (Actual rendering mode can be different from settings, such as URP forces Forward on OpenGL)
+        bool isUsingDeferred = gBufferFieldInfo.GetValue(renderer) != null;
+        // OpenGL won't use deferred path.
+        isUsingDeferred &= (SystemInfo.graphicsDeviceType != GraphicsDeviceType.OpenGLES3) & (SystemInfo.graphicsDeviceType != GraphicsDeviceType.OpenGLCore);  // GLES 2 is deprecated.
+
         if (refraction)
         {
             m_PathTracingMaterial.EnableKeyword("_SUPPORT_REFRACTION");
+            m_TransparentGBufferPass.m_AccurateGbufferNormals = isUsingDeferred && accurateGbufferNormalsPropertyInfo != null && (bool)accurateGbufferNormalsPropertyInfo.GetValue(renderer);
             renderer.EnqueuePass(m_TransparentGBufferPass);
         }
         else
         {
             m_PathTracingMaterial.DisableKeyword("_SUPPORT_REFRACTION");
         }
-
-        // If GBuffer exists, URP is in Deferred path. (Actual rendering mode can be different from settings, such as URP forces Forward on OpenGL)
-        bool isUsingDeferred = gBufferFieldInfo.GetValue(renderer) != null;
-        // OpenGL won't use deferred path.
-        isUsingDeferred &= (SystemInfo.graphicsDeviceType != GraphicsDeviceType.OpenGLES3) & (SystemInfo.graphicsDeviceType != GraphicsDeviceType.OpenGLCore);  // GLES 2 is deprecated.
 
         // Render Forward GBuffer pass if the current device supports MRT.
         if (!isUsingDeferred)
@@ -533,6 +552,7 @@ public class ScreenSpacePathTracingAccumulation : ScriptableRendererFeature
         }
 
         #region Non Render Graph Pass
+        #if !UNITY_6000_4_OR_NEWER
         public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
         {
             RTHandle colorHandle = renderingData.cameraData.renderer.cameraColorTargetHandle;
@@ -568,6 +588,7 @@ public class ScreenSpacePathTracingAccumulation : ScriptableRendererFeature
 
             ConfigureInput(ScriptableRenderPassInput.Depth);
         }
+        #endif
         #endregion
 
     #if UNITY_6000_0_OR_NEWER
@@ -735,6 +756,7 @@ public class ScreenSpacePathTracingAccumulation : ScriptableRendererFeature
         }
 
         #region Non Render Graph Pass
+        #if !UNITY_6000_4_OR_NEWER
 
         public override void OnCameraSetup(CommandBuffer cmd, ref RenderingData renderingData)
         {
@@ -926,6 +948,7 @@ public class ScreenSpacePathTracingAccumulation : ScriptableRendererFeature
             cmd.Clear();
             CommandBufferPool.Release(cmd);
         }
+    #endif
     #endregion
 
     #if UNITY_6000_0_OR_NEWER
@@ -1235,6 +1258,7 @@ public class ScreenSpacePathTracingAccumulation : ScriptableRendererFeature
         private RenderStateBlock m_DepthRenderStateBlock = new RenderStateBlock(RenderStateMask.Nothing);
 
         #region Non Render Graph Pass
+        #if !UNITY_6000_4_OR_NEWER
 
         public override void OnCameraSetup(CommandBuffer cmd, ref RenderingData renderingData)
         {
@@ -1326,6 +1350,7 @@ public class ScreenSpacePathTracingAccumulation : ScriptableRendererFeature
             cmd.Clear();
             CommandBufferPool.Release(cmd);
         }
+        #endif
         #endregion
 
     #if UNITY_6000_0_OR_NEWER
@@ -1466,6 +1491,8 @@ public class ScreenSpacePathTracingAccumulation : ScriptableRendererFeature
         // Depth Priming.
         private RenderStateBlock m_RenderStateBlock = new RenderStateBlock(RenderStateMask.Nothing);
 
+        internal bool m_AccurateGbufferNormals = false;
+
         public RTHandle m_TransparentGBuffer0;
         public RTHandle m_TransparentGBuffer1;
         public RTHandle m_TransparentGBuffer2;
@@ -1490,11 +1517,12 @@ public class ScreenSpacePathTracingAccumulation : ScriptableRendererFeature
             else if (index == 1) // sRGB specular, occlusion
                 return GraphicsFormat.R8G8B8A8_UNorm;
             else if (index == 2) // normal normal normal packedSmoothness
-                // NormalWS range is -1.0 to 1.0, so we need a signed render texture.
+                if (m_AccurateGbufferNormals)
+                    return GraphicsFormat.R8G8B8A8_UNorm;
             #if UNITY_2023_2_OR_NEWER
-                if (SystemInfo.IsFormatSupported(GraphicsFormat.R8G8B8A8_SNorm, GraphicsFormatUsage.Render))
+                else if (SystemInfo.IsFormatSupported(GraphicsFormat.R8G8B8A8_SNorm, GraphicsFormatUsage.Render))
             #else
-                if (SystemInfo.IsFormatSupported(GraphicsFormat.R8G8B8A8_SNorm, FormatUsage.Render))
+                else if (SystemInfo.IsFormatSupported(GraphicsFormat.R8G8B8A8_SNorm, FormatUsage.Render))
             #endif
                     return GraphicsFormat.R8G8B8A8_SNorm;
                 else
@@ -1504,6 +1532,7 @@ public class ScreenSpacePathTracingAccumulation : ScriptableRendererFeature
         }
 
         #region Non Render Graph Pass
+        #if !UNITY_6000_4_OR_NEWER
         public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
         {
             // GBuffer cannot store surface data from transparent objects.
@@ -1615,6 +1644,7 @@ public class ScreenSpacePathTracingAccumulation : ScriptableRendererFeature
             };
             m_RenderStateBlock.mask |= RenderStateMask.Blend;
         }
+        #endif
         #endregion
 
     #if UNITY_6000_0_OR_NEWER
@@ -1809,6 +1839,7 @@ public class ScreenSpacePathTracingAccumulation : ScriptableRendererFeature
         }
 
         #region Non Render Graph Pass
+        #if !UNITY_6000_4_OR_NEWER
         public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
         {
             // GBuffer cannot store surface data from transparent objects.
@@ -1899,6 +1930,7 @@ public class ScreenSpacePathTracingAccumulation : ScriptableRendererFeature
                 m_RenderStateBlock.mask |= RenderStateMask.Depth;
             }
         }
+        #endif
         #endregion
 
     #if UNITY_6000_0_OR_NEWER

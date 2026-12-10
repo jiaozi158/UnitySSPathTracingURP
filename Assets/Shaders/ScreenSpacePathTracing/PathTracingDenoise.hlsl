@@ -135,8 +135,8 @@ void accumulationFrag(Varyings input, out half4 denoiseOutput : SV_Target0, out 
     half4 currentColor = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, screenUV, 0).rgba;
 
 #if defined(_GBUFFER_NORMALS_OCT)
-    half2 remappedOctNormalWS = half2(Unpack888ToFloat2(normalSmoothness.xyz));                // values between [ 0, +1]
-    half2 octNormalWS = remappedOctNormalWS.xy * half(2.0) - half(1.0);                        // values between [-1, +1]
+    float2 remappedOctNormalWS = Unpack888ToFloat2(normalSmoothness.xyz);                      // values between [ 0, +1]
+    float2 octNormalWS = remappedOctNormalWS.xy * 2.0 - 1.0;                                   // values between [-1, +1]
     normalSmoothness.xyz = half3(UnpackNormalOctQuadEncode(octNormalWS));                      // values between [-1, +1]
 #endif 
 

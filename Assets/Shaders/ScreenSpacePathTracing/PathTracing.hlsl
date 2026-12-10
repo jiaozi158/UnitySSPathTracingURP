@@ -265,8 +265,11 @@ half3 EvaluateBRDF(inout Ray ray, RayHit rayHit, float3 positionWS, float2 scree
         // Probabilities of each lobe
         bool doRefraction = (rayHit.ior == -1.0) ? false : true;
         half refractProbability = doRefraction ? ReflectivitySpecular(rayHit.albedo) : 0.0;
-        half specProbability = doRefraction ? 1.0 - refractProbability : ReflectivitySpecular(max(rayHit.specular, kDieletricSpec.rgb));
-        half diffProbability = (1.0 - specProbability - refractProbability);
+        half specWeight = ReflectivitySpecular(F_Schlick(rayHit.specular, NdotV));
+        half diffWeight = ReflectivitySpecular(rayHit.albedo);
+        half totalWeight = specWeight + diffWeight;
+        half specProbability = doRefraction ? (1.0 - refractProbability) : ((totalWeight > HALF_EPS) ? (specWeight / totalWeight) : 1.0h);
+        half diffProbability = doRefraction ? 0.0 : (1.0 - specProbability);
 
         half perceptualRoughness = 1.0 - rayHit.smoothness;
         half roughness = perceptualRoughness * perceptualRoughness;
@@ -308,7 +311,7 @@ half3 EvaluateBRDF(inout Ray ray, RayHit rayHit, float3 positionWS, float2 scree
             else if (rayHit.insideObject == 1.0) // apply the tint here if the ray needs to fall back to reflection probe
                 ray.energy *= rcp(max(refractProbability, 0.001)) * rayHit.albedo;
         }
-        else if (specProbability > 0.0 && roulette < specProbability)
+        else if (specProbability > 0.0 && roulette < refractProbability + specProbability)
         {
             // Note: H is the microfacet normal direction
 
@@ -330,7 +333,7 @@ half3 EvaluateBRDF(inout Ray ray, RayHit rayHit, float3 positionWS, float2 scree
             // Fresnel component is apply here as describe in ImportanceSampleGGX function
             ray.energy *= rcp(specProbability) * brdf * weightOverPdf;
         }
-        else if (diffProbability > 0.0 && roulette < diffProbability)
+        else if (diffProbability > 0.0)
         {
             half3 L;
             half NdotL;

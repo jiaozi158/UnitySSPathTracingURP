@@ -47,6 +47,10 @@ Shader "Hidden/Universal Render Pipeline/Screen Space Path Tracing"
             #pragma multi_compile_local_fragment _ _TEMPORAL_ACCUMULATION
             #pragma multi_compile_local_fragment _METHOD_HASHED_RANDOM _METHOD_BLUE_NOISE
             #pragma multi_compile_local_fragment _ _FP_REFL_PROBE_ATLAS
+        #if UNITY_VERSION >= 700000
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
+        #endif
             #pragma multi_compile_local_fragment _ _SUPPORT_REFRACTION
             #pragma multi_compile_local_fragment _ _BACKFACE_TEXTURES
 
@@ -438,6 +442,7 @@ Shader "Hidden/Universal Render Pipeline/Screen Space Path Tracing"
 			#pragma fragment frag
 
 			#pragma multi_compile_local_fragment _ _SUPPORT_REFRACTION // _TRANSPARENT_GBUFFERS
+			#pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
 
 			TEXTURE2D_X_FLOAT(_CameraDepthAttachment);
 
@@ -476,6 +481,17 @@ Shader "Hidden/Universal Render Pipeline/Screen Space Path Tracing"
 				float a = 0.298475 * log(39.4115 - 39.0029 * linearRoughness);
 				float dominantFactor = pow(saturate(1.0 - NoV), 10.8649) * (1.0 - a) + a;
 				return saturate(dominantFactor);
+			}
+
+			half3 DecodeGBufferNormal(half3 packedNormal)
+			{
+			#if defined(_GBUFFER_NORMALS_OCT)
+				float2 remappedOctNormalWS = Unpack888ToFloat2(packedNormal);
+				float2 octNormalWS = remappedOctNormalWS.xy * 2.0 - 1.0;
+				return half3(UnpackNormalOctQuadEncode(octNormalWS));
+			#else
+				return packedNormal;
+			#endif
 			}
 
 			half4 frag(Varyings input) : SV_Target
@@ -559,7 +575,8 @@ Shader "Hidden/Universal Render Pipeline/Screen Space Path Tracing"
 						centerAlbedo = SAMPLE_TEXTURE2D_X_LOD(_GBuffer0, my_point_clamp_sampler, screenUV, 0).rgb;
 					}
 
-					centerNormal = normalSmoothness.rgb;
+					normalSmoothness.xyz = DecodeGBufferNormal(normalSmoothness.rgb);
+					centerNormal = normalSmoothness.xyz;
 
 					float3 positionWS = ComputeWorldSpacePosition(screenUV, deviceDepth, UNITY_MATRIX_I_VP);
 
@@ -600,6 +617,7 @@ Shader "Hidden/Universal Render Pipeline/Screen Space Path Tracing"
 						}
 						else
 							normal = SAMPLE_TEXTURE2D_X_LOD(_GBuffer2, my_point_clamp_sampler, uv, 0).rgb;
+						normal = DecodeGBufferNormal(normal);
 
 						diff = centerNormal - normal;
 						distance = max(dot(diff, diff), 0.0);

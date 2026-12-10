@@ -138,8 +138,8 @@ void HitSurfaceDataFromGBuffer(float2 screenUV, inout RayHit rayHit)
         rayHit.normal = transparentGBuffer2.rgb;
         
     #if defined(_GBUFFER_NORMALS_OCT)
-        half2 remappedOctNormalWS = half2(Unpack888ToFloat2(rayHit.normal));                // values between [ 0, +1]
-        half2 octNormalWS = remappedOctNormalWS.xy * half(2.0) - half(1.0);                 // values between [-1, +1]
+        float2 remappedOctNormalWS = Unpack888ToFloat2(rayHit.normal);                      // values between [ 0, +1]
+        float2 octNormalWS = remappedOctNormalWS.xy * 2.0 - 1.0;                            // values between [-1, +1]
         rayHit.normal = half3(UnpackNormalOctQuadEncode(octNormalWS));                      // values between [-1, +1]
     #endif
 
@@ -187,20 +187,27 @@ void HitSurfaceDataFromGBuffer(float2 screenUV, inout RayHit rayHit)
 
         // URP does not clear color GBuffer (albedo & specular), only the depth & stencil.
         // This can cause smearing-like artifacts.
-        rayHit.albedo = isForward ? half3(0.0, 0.0, 0.0) : gbuffer0.rgb;
-
-        uint materialFlags = UnpackMaterialFlags(gbuffer0.a);
         UNITY_BRANCH
-        if(isForward)
+        if (isForward)
+        {
+            rayHit.albedo = half3(0.0, 0.0, 0.0);
             rayHit.specular = half3(0.0, 0.0, 0.0);
-        else // 0.04 is the "Dieletric Specular" (kDieletricSpec.rgb)
-            rayHit.specular = (materialFlags == kMaterialFlagSpecularSetup) ? gbuffer1.rgb : lerp(kDieletricSpec.rgb, rayHit.albedo, gbuffer1.r); // Specular & Metallic setup conversion
+        }
+        else
+        {
+            uint materialFlags = UnpackMaterialFlags(gbuffer0.a);
+            bool isSpecularSetup = (materialFlags & kMaterialFlagSpecularSetup) != 0;
+            // 0.04 is the "Dieletric Specular" (kDieletricSpec.rgb)
+            rayHit.specular = isSpecularSetup ? gbuffer1.rgb : lerp(kDieletricSpec.rgb, gbuffer0.rgb, gbuffer1.r); // Specular & Metallic setup conversion
+            half oneMinusReflectivity = isSpecularSetup ? (1.0 - ReflectivitySpecular(rayHit.specular)) : ((1.0 - gbuffer1.r) * kDieletricSpec.a);
+            rayHit.albedo = gbuffer0.rgb * oneMinusReflectivity;
+        }
         
         rayHit.normal = gbuffer2.rgb;
         
     #if defined(_GBUFFER_NORMALS_OCT)
-        half2 remappedOctNormalWS = half2(Unpack888ToFloat2(rayHit.normal));                // values between [ 0, +1]
-        half2 octNormalWS = remappedOctNormalWS.xy * half(2.0) - half(1.0);                 // values between [-1, +1]
+        float2 remappedOctNormalWS = Unpack888ToFloat2(rayHit.normal);                      // values between [ 0, +1]
+        float2 octNormalWS = remappedOctNormalWS.xy * 2.0 - 1.0;                            // values between [-1, +1]
         rayHit.normal = half3(UnpackNormalOctQuadEncode(octNormalWS));                      // values between [-1, +1]
     #endif     
 

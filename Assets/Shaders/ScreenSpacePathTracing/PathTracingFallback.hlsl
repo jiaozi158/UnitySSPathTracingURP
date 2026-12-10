@@ -2,6 +2,7 @@
 #define URP_SCREEN_SPACE_PATH_TRACING_FALLBACK_HLSL
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GlobalIllumination.hlsl"
 
 half3 BoxProjectedDirection(half3 reflectVector, float3 positionWS, float3 probePosition, half3 boxMin, half3 boxMax)
 {
@@ -13,6 +14,25 @@ half3 BoxProjectedDirection(half3 reflectVector, float3 positionWS, float3 probe
 
 // Forward+ Reflection Probe Atlas
 #if defined(_FP_REFL_PROBE_ATLAS)
+
+#if UNITY_VERSION >= 700000
+
+// URP 17.7+ moved the Forward+ parameters into GlobalShaderVariables.hlsl, switched the
+// cluster buffers to StructuredBuffer<uint> (LoadZBin / LoadTileWord) and added probe
+// rotation + exposure multipliers to the atlas. Reuse URP's own sampling instead of
+// duplicating that code here.
+half3 SampleReflectionProbesAtlas(half3 reflectVector, float3 positionWS, half mipLevel, float2 normalizedScreenSpaceUV)
+{
+    // Match the cubemap path, which samples mip 1 explicitly.
+    // URP converts perceptual roughness to mip with:  mip = r * (1.7 - 0.7r) * UNITY_SPECCUBE_LOD_STEPS
+    // Invert that quadratic so the requested mip is hit exactly instead of drifting to ~1.6.
+    const half targetMip = 1.0;
+    half k = targetMip / (half)UNITY_SPECCUBE_LOD_STEPS;
+    half perceptualRoughness = (1.7 - sqrt(max(2.89 - 2.8 * k, 0.0))) / 1.4;
+    return CalculateIrradianceFromReflectionProbes(reflectVector, positionWS, perceptualRoughness, normalizedScreenSpaceUV);
+}
+
+#else
 
 // MAX_VISIBLE_LIGHTS is moved to URP-config package (configurable by users) starts from 2023.3.
 #if UNITY_VERSION < 202330
@@ -79,9 +99,11 @@ float4 urp_ReflProbes_MipScaleOffset[MAX_REFLECTION_PROBES * 7];
 CBUFFER_END
 #endif
 
+#if UNITY_VERSION < 700000
 float4 _FPParams0;
 float4 _FPParams1;
 float4 _FPParams2;
+#endif
 
 #define URP_FP_ZBIN_SCALE (_FPParams0.x)
 #define URP_FP_ZBIN_OFFSET (_FPParams0.y)
@@ -257,6 +279,8 @@ half3 SampleReflectionProbesAtlas(half3 reflectVector, float3 positionWS, half m
 
     return irradiance;
 }
+
+#endif // UNITY_VERSION >= 700000
 
 #else // (_FP_REFL_PROBE_ATLAS)
 

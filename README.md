@@ -3,26 +3,28 @@ UnitySSPathTracingURP
 
  Screen Space Path Tracing for Unity's URP (Universal Render Pipeline).
 
+ For **Unity 6.3 (URP 17.3) or above** and newer features, it is suggested to use the [`main`](https://github.com/jiaozi158/UnitySSPathTracingURP/tree/main) branch.
+
  **Please read the Documentation and Requirements before using this repository.**
  
 Screenshots
 ------------
 **(BoxScene + Reflection Probe Fallback)**
 
- ![ProbeFallBackOn1](https://github.com/jiaozi158/UnitySSPathTracingURP/blob/main/Documentation/Images/BoxScene/ProbeFallBack1.jpg)
+ ![ProbeFallBackOn1](Documentation/Images/BoxScene/ProbeFallBack1.jpg)
 
- ![ProbeFallBackOn2](https://github.com/jiaozi158/UnitySSPathTracingURP/blob/main/Documentation/Images/BoxScene/ProbeFallBack2.jpg)
+ ![ProbeFallBackOn2](Documentation/Images/BoxScene/ProbeFallBack2.jpg)
 
 <!-- 
- ![ProbeFallBackOn3](https://github.com/jiaozi158/UnitySSPathTracingURP/blob/main/Documentation/Images/BoxScene/EmissionFromReflectionProbe.jpg)
+ ![ProbeFallBackOn3](Documentation/Images/BoxScene/EmissionFromReflectionProbe.jpg)
 
 Offline Accumulation
 
- ![Converged](https://github.com/jiaozi158/UnitySSPathTracingURP/blob/main/Documentation/Images/BoxScene/URP_ScreenSpacePathTracing.jpg)
+ ![Converged](Documentation/Images/BoxScene/URP_ScreenSpacePathTracing.jpg)
 
 Real-time Accumulation
 
- ![Moving](https://github.com/jiaozi158/UnitySSPathTracingURP/blob/main/Documentation/Images/BoxScene/URP_ScreenSpacePathTracing_Moving.jpg)
+ ![Moving](Documentation/Images/BoxScene/URP_ScreenSpacePathTracing_Moving.jpg)
 
  **Note:** Enable URP Temporal Anti-aliasing is important for improving stability. (exists since latest URP 14)
 -->
@@ -31,29 +33,29 @@ Real-time Accumulation
 
 Original Cornell Box
 
- ![OriginalCornellBox](https://github.com/jiaozi158/UnitySSPathTracingURP/blob/main/Documentation/Images/Others/OriginalCornellBox.jpg)
+ ![OriginalCornellBox](Documentation/Images/Others/OriginalCornellBox.jpg)
 
 [Classroom](https://www.blender.org/download/demo-files/) by Christophe Seux (CC0)
 
- ![Classroom](https://github.com/jiaozi158/UnitySSPathTracingURP/blob/main/Documentation/Images/Others/Classroom.jpg)
+ ![Classroom](Documentation/Images/Others/Classroom.jpg)
 
 [Stormtrooper Star Wars VII](https://www.blendswap.com/blend/13953) by ScottGraham (CC-BY-3.0)
 
- ![StormTrooper](https://github.com/jiaozi158/UnitySSPathTracingURP/blob/main/Documentation/Images/Others/StormTrooper.jpg)
+ ![StormTrooper](Documentation/Images/Others/StormTrooper.jpg)
 
 Refraction (Lit by emission)
 
- ![Refraction](https://github.com/jiaozi158/UnitySSPathTracingURP/blob/main/Documentation/Images/Others/Refraction.jpg)
+ ![Refraction](Documentation/Images/Others/Refraction.jpg)
 
 Documentation
 ------------
-[Here](https://github.com/jiaozi158/UnitySSPathTracingURP/blob/main/Documentation/Documentation.md).
+[Here](Documentation/Documentation.md).
 
 Requirements
 ------------
 - Unity 2022.2 and URP 14 (enable TAA is recommended)
 - Deferred rendering path (OpenGL will always in Forward path)
-- Forward rendering path ([need extra setup](https://github.com/jiaozi158/UnitySSPathTracingURP/blob/main/Documentation/ForwardPathSupport.md))
+- Forward rendering path ([need extra setup](Documentation/ForwardPathSupport.md))
 - Multiple Render Targets support (at least OpenGL ES 3.0 or equivalent)
 - Lowering down the Render Scale (e.g. "0.5") on mobile devices and use upscaler (e.g. FSR 1.0) to reduce performance cost.
 - Use "Refraction Lit" shader graph to render screen space path traced refraction.
@@ -68,4 +70,4 @@ References
 
 [Introduction to Path Tracing - Marc Sunet](https://shellblade.net/files/slides/path-tracing.pdf)
 
-Please see [PathTracing.hlsl](https://github.com/jiaozi158/UnitySSPathTracingURP/blob/main/Assets/Shaders/ScreenSpacePathTracing/PathTracing.hlsl).
+Please see [PathTracing.hlsl](Assets/Shaders/ScreenSpacePathTracing/PathTracing.hlsl).
