@@ -335,6 +335,9 @@ half3 EvaluateBRDF(inout Ray ray, RayHit rayHit, float3 positionWS, float2 scree
         }
         else if (diffProbability > 0.0)
         {
+            // Reaching this branch already implies roulette >= refractProbability + specProbability,
+            // and since refractProbability + specProbability + diffProbability == 1, diffuse is the
+            // only remaining outcome - no need (and no correct way) to re-test roulette against diffProbability.
             half3 L;
             half NdotL;
             half weightOverPdf;
