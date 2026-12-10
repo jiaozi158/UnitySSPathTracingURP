@@ -1,0 +1,17 @@
+{
+  "name": "com.jiaozi158.unity-screen-space-path-tracing-urp",
+  "version": "1.0.0",
+  "displayName": "Path Tracing for Universal RP",
+  "description": "Screen Space Path Tracing for Unity Universal Render Pipeline (URP).\n\nPath tracing is a ray tracing algorithm that sends rays from the Camera, and when a ray hits a reflective or refractive surface, recurses the process until it reaches a light source.\nThe series of rays from the Camera to the Light form a path.\n\nThis package comes with the following features:\n  - Screen Space Tracing Only\n  - Screen Space Tracing + Ray Tracing fallback (Unified RT)",
+  "unity": "6000.3",
+  "documentationUrl": "https://github.com/jiaozi158/UnitySSPathTracingURP/blob/main/Documentation~/Documentation.md",
+  "author": {
+    "name": "Jiaozi158",
+    "url": "https://github.com/jiaozi158/UnitySSPathTracingURP"
+  },
+  "dependencies": {
+    "com.unity.render-pipelines.universal": "17.3.0"
+  },
+  "licensesUrl": "https://github.com/jiaozi158/UnitySSPathTracingURP/blob/main/LICENSE.md",
+  "changelogUrl": "https://github.com/jiaozi158/UnitySSPathTracingURP/blob/main/CHANGELOG.md"
+}

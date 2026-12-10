@@ -1,0 +1,191 @@
+// Unpacks raw vertex/index buffers on the GPU so BVH hit shading does not require Mesh.isReadable.
+#pragma only_renderers d3d11 playstation xboxone xboxseries vulkan metal ps5 switch2
+
+#pragma kernel CopyVertices
+#pragma kernel CopyIndices
+#pragma kernel CopyFloat4Buffer
+#pragma kernel CopyUintBuffer
+
+#define VERTEX_FORMAT_FLOAT32 0u
+#define VERTEX_FORMAT_FLOAT16 1u
+#define VERTEX_FORMAT_UNORM8  2u
+#define VERTEX_FORMAT_SNORM8  3u
+#define VERTEX_FORMAT_UNORM16 4u
+#define VERTEX_FORMAT_SNORM16 5u
+#define VERTEX_FORMAT_UINT8   6u
+#define VERTEX_FORMAT_SINT8   7u
+#define VERTEX_FORMAT_UINT16  8u
+#define VERTEX_FORMAT_SINT16  9u
+#define VERTEX_FORMAT_UINT32  10u
+#define VERTEX_FORMAT_SINT32  11u
+
+uint GetComponentByteSize(uint format)
+{
+    switch (format)
+    {
+        case VERTEX_FORMAT_FLOAT16:
+        case VERTEX_FORMAT_UNORM16:
+        case VERTEX_FORMAT_SNORM16:
+        case VERTEX_FORMAT_UINT16:
+        case VERTEX_FORMAT_SINT16:
+            return 2u;
+        case VERTEX_FORMAT_UNORM8:
+        case VERTEX_FORMAT_SNORM8:
+        case VERTEX_FORMAT_UINT8:
+        case VERTEX_FORMAT_SINT8:
+            return 1u;
+        default:
+            return 4u;
+    }
+}
+
+int SignExtend(uint bits, uint bitCount)
+{
+    uint shift = 32u - bitCount;
+    return asint(bits << shift) >> (int)shift;
+}
+
+float DecodeComponent(uint bits, uint format)
+{
+    switch (format)
+    {
+        case VERTEX_FORMAT_FLOAT16:
+            return f16tof32(bits);
+        case VERTEX_FORMAT_UNORM8:
+            return bits / 255.0f;
+        case VERTEX_FORMAT_SNORM8:
+            return max(SignExtend(bits, 8u) / 127.0f, -1.0f);
+        case VERTEX_FORMAT_UNORM16:
+            return bits / 65535.0f;
+        case VERTEX_FORMAT_SNORM16:
+            return max(SignExtend(bits, 16u) / 32767.0f, -1.0f);
+        case VERTEX_FORMAT_UINT8:
+        case VERTEX_FORMAT_UINT16:
+        case VERTEX_FORMAT_UINT32:
+            return (float)bits;
+        case VERTEX_FORMAT_SINT8:
+            return (float)SignExtend(bits, 8u);
+        case VERTEX_FORMAT_SINT16:
+            return (float)SignExtend(bits, 16u);
+        case VERTEX_FORMAT_SINT32:
+            return (float)asint(bits);
+        default:
+            return asfloat(bits);
+    }
+}
+
+float4 LoadVertexAttribute(ByteAddressBuffer buffer, uint byteAddress, uint format, uint dimension)
+{
+    uint componentSize = GetComponentByteSize(format);
+    uint componentMask = componentSize == 4u ? 0xFFFFFFFFu : (1u << (componentSize * 8u)) - 1u;
+
+    float4 result = 0.0;
+    [unroll]
+    for (uint i = 0u; i < 4u; ++i)
+    {
+        if (i < dimension)
+        {
+            uint totalByte = byteAddress + i * componentSize;
+            uint word = buffer.Load(totalByte & ~3u);
+            uint bits = (word >> ((totalByte & 3u) * 8u)) & componentMask;
+            result[i] = DecodeComponent(bits, format);
+        }
+    }
+    return result;
+}
+
+uint _DispatchOffset;
+uint _VertexCount;
+uint _DstVertexOffset;
+
+uint _PosStride;
+uint _PosOffset;
+uint _PosFormat;
+uint _PosDim;
+
+uint _NormStride;
+uint _NormOffset;
+uint _NormFormat;
+uint _NormDim;
+
+ByteAddressBuffer _SrcPosBuffer;
+ByteAddressBuffer _SrcNormBuffer;
+RWStructuredBuffer<float4> _DstVertices;
+RWStructuredBuffer<float4> _DstNormals;
+
+[numthreads(64, 1, 1)]
+void CopyVertices(uint3 id : SV_DispatchThreadID)
+{
+    uint v = _DispatchOffset + id.x;
+    if (v >= _VertexCount)
+        return;
+
+    float3 pos = _PosDim > 0u
+        ? LoadVertexAttribute(_SrcPosBuffer, _PosOffset + v * _PosStride, _PosFormat, _PosDim).xyz
+        : float3(0.0, 0.0, 0.0);
+    float3 norm = _NormDim > 0u
+        ? LoadVertexAttribute(_SrcNormBuffer, _NormOffset + v * _NormStride, _NormFormat, _NormDim).xyz
+        : float3(0.0, 0.0, 0.0);
+
+    _DstVertices[_DstVertexOffset + v] = float4(pos, 1.0);
+    _DstNormals[_DstVertexOffset + v] = float4(norm, 0.0);
+}
+
+uint _IndexStart;
+uint _IndexCount;
+int  _BaseVertex;
+uint _DstIndexOffset;
+uint _IndexFormat; // 0 = UInt16, 1 = UInt32
+
+ByteAddressBuffer _SrcIndexBuffer;
+RWStructuredBuffer<uint> _DstIndices;
+
+[numthreads(64, 1, 1)]
+void CopyIndices(uint3 id : SV_DispatchThreadID)
+{
+    uint i = _DispatchOffset + id.x;
+    if (i >= _IndexCount)
+        return;
+
+    uint srcIdx = _IndexStart + i;
+    uint rawIdx;
+    if (_IndexFormat == 0u)
+    {
+        uint word = _SrcIndexBuffer.Load((srcIdx & ~1u) << 1u);
+        rawIdx = (srcIdx & 1u) != 0u ? (word >> 16) : (word & 0xFFFFu);
+    }
+    else
+    {
+        rawIdx = _SrcIndexBuffer.Load(srcIdx << 2u);
+    }
+
+    int adjusted = (int)rawIdx + _BaseVertex;
+    _DstIndices[_DstIndexOffset + i] = adjusted >= 0 ? (uint)adjusted : 0u;
+}
+
+uint _CopyCount;
+StructuredBuffer<float4>   _SrcFloat4Buffer;
+RWStructuredBuffer<float4> _DstFloat4Buffer;
+
+[numthreads(64, 1, 1)]
+void CopyFloat4Buffer(uint3 id : SV_DispatchThreadID)
+{
+    uint i = _DispatchOffset + id.x;
+    if (i >= _CopyCount)
+        return;
+
+    _DstFloat4Buffer[i] = _SrcFloat4Buffer[i];
+}
+
+StructuredBuffer<uint>   _SrcUintBuffer;
+RWStructuredBuffer<uint> _DstUintBuffer;
+
+[numthreads(64, 1, 1)]
+void CopyUintBuffer(uint3 id : SV_DispatchThreadID)
+{
+    uint i = _DispatchOffset + id.x;
+    if (i >= _CopyCount)
+        return;
+
+    _DstUintBuffer[i] = _SrcUintBuffer[i];
+}

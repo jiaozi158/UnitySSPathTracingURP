@@ -1,0 +1,17 @@
+fileFormatVersion: 2
+guid: 2b820cae985ccda4d92fa87879a9f710
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences:
+  - m_PathTracingShaderPS: {fileID: 4800000, guid: 9dc64644410894f449071258103d5917, type: 3}
+  - m_PathTracingShaderCS: {fileID: 7200000, guid: d743f5b0b3286474499f3ce7438767a6, type: 3}
+  - m_MeshCopyShaderCS: {fileID: 7200000, guid: 0221b89ded48a3d409b5bf81b0e428cb, type: 3}
+  - m_OwenScrambledTexture: {fileID: 2800000, guid: 2a205358e67aa9e4a94a128ac9362f4e, type: 3}
+  - m_ScramblingTileXSPP: {fileID: 2800000, guid: 882fb55d7b3e7c94598a318df9376e32, type: 3}
+  - m_RankingTileXSPP: {fileID: 2800000, guid: 1e604a266c415cd46b36d97cd9220aa8, type: 3}
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
